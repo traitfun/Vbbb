@@ -1,0 +1,349 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>CYBER DUNGEON</title>
+<style>
+*{margin:0;padding:0;box-sizing:border-box}
+html,body{
+  height:100%;
+  background:#000;
+  color:#00ff9f;
+  font-family:'Courier New',Courier,monospace;
+  font-size:15px;
+  line-height:1.7;
+  overflow-x:hidden;
+}
+body{
+  padding:28px 36px;
+  display:flex;
+  flex-direction:column;
+}
+#title{
+  font-size:18px;
+  letter-spacing:4px;
+  margin-bottom:2px;
+  white-space:nowrap;
+}
+#statsline{
+  color:#00cc7a;
+  margin-bottom:0;
+  letter-spacing:1px;
+}
+#separator{
+  color:#003322;
+  margin-bottom:4px;
+  user-select:none;
+}
+#log{
+  flex:1;
+  overflow-y:auto;
+  padding-bottom:12px;
+}
+#log::-webkit-scrollbar{width:0}
+.line{
+  white-space:pre-wrap;
+  word-break:break-word;
+}
+.line.dim{color:#00663d}
+.line.warn{color:#ccaa00}
+.line.red{color:#ff3355}
+.line.bright{color:#ffffff}
+.line.gold{color:#ffd700}
+.line.boss{color:#cc00ff}
+.line.crit{color:#ffffff;text-shadow:0 0 6px #fff}
+.line.blank{height:6px}
+#cursor-line{
+  display:flex;
+  align-items:center;
+  gap:0;
+  margin-top:2px;
+}
+#cursor{
+  display:inline-block;
+  width:9px;
+  height:15px;
+  background:#00ff9f;
+  animation:blink 1s step-end infinite;
+  vertical-align:middle;
+  margin-left:1px;
+}
+@keyframes blink{0%,100%{opacity:1}50%{opacity:0}}
+#cmds{
+  margin-top:14px;
+  display:flex;
+  flex-direction:column;
+  gap:2px;
+}
+.cmd{
+  background:none;
+  border:none;
+  color:#00ff9f;
+  font-family:'Courier New',Courier,monospace;
+  font-size:15px;
+  text-align:left;
+  cursor:pointer;
+  padding:0;
+  width:fit-content;
+  letter-spacing:1px;
+  transition:color 0.1s;
+  line-height:1.9;
+}
+.cmd::before{content:'> '}
+.cmd:hover{color:#fff}
+.cmd:disabled{color:#003322;cursor:default}
+.cmd:disabled::before{content:'  '}
+#death{display:none;margin-top:8px}
+#death .dl{color:#ff3355}
+#restart{
+  background:none;border:none;
+  color:#ff3355;
+  font-family:'Courier New',Courier,monospace;
+  font-size:15px;
+  cursor:pointer;
+  padding:0;
+  margin-top:8px;
+  letter-spacing:2px;
+  text-align:left;
+}
+#restart::before{content:'> '}
+#restart:hover{color:#fff}
+@media(max-width:500px){
+  body{padding:18px 16px;font-size:13px}
+}
+</style>
+</head>
+<body>
+
+<div id="title">CYBER DUNGEON</div>
+<div id="statsline">HP: 100 | GOLD: 0 | LVL: 1 | CYCLE: 0</div>
+<div id="separator">────────────────────────────────────────</div>
+
+<div id="log"></div>
+
+<div id="cursor-line"><span id="cursor"></span></div>
+
+<div id="cmds">
+  <button class="cmd" id="btn-explore" onclick="explore()">[ explore ]</button>
+  <button class="cmd" id="btn-rest"    onclick="rest()">[ rest    ]</button>
+  <button class="cmd" id="btn-inv"     onclick="showInv()">[ inventory ]</button>
+</div>
+
+<div id="death">
+  <div class="dl"></div>
+  <div class="dl"></div>
+  <div class="dl"></div>
+  <button id="restart" onclick="restart()">[ reinitialize ]</button>
+</div>
+
+<script>
+const S={hp:100,maxHp:100,gold:0,lvl:1,cycle:0,inv:[],busy:false,dead:false};
+
+const ENEMIES=["Rogue Drone","ICE Sentinel","Ghost Protocol","Viral Agent","Firewall Wraith","Data Phantom","Kill Switch","Neural Leech","Shadow Exploit","Crypto Worm","Memory Reaper","Null Pointer"];
+const ITEMS=[
+  {n:"Cyber Blade",t:"WEAPON",s:"+ATK"},
+  {n:"Nano Armor",t:"ARMOR",s:"+DEF"},
+  {n:"Energy Core",t:"MODULE",s:"+SYS"},
+  {n:"Ghost Chip",t:"IMPLANT",s:"+SPD"},
+  {n:"Hex Matrix",t:"SOFTWARE",s:"+PWR"},
+  {n:"Dark Net Key",t:"ACCESS",s:"+INF"},
+  {n:"Bio Injector",t:"CHEM",s:"+REG"},
+];
+const SCAN=["scanning sector","probing dark channels","tracing anomalous signal","injecting probe sequence","navigating neural maze","breaching firewall layer","sweeping dead zone","crawling shadow network"];
+const LOOT=["encrypted cache found","abandoned server tapped","ghost signal traced","dark node breached","quantum vault cracked","cold wallet extracted","forgotten subnet accessed"];
+const TRAPS=["honeypot triggered","ICE countermeasure fired","black ice contact","system feedback spike","neural disruptor tripped","logic bomb detonated"];
+
+let queue=[];let running=false;
+
+function r(a,b){return Math.floor(Math.random()*(b-a+1))+a;}
+function pick(a){return a[Math.floor(Math.random()*a.length)];}
+
+function print(text,cls,delay){
+  queue.push({text,cls,delay:delay||0});
+  if(!running)flush();
+}
+function blank(delay){queue.push({blank:true,delay:delay||0});if(!running)flush();}
+
+function flush(){
+  if(!queue.length){running=false;return;}
+  running=true;
+  const item=queue.shift();
+  setTimeout(()=>{
+    if(item.blank){addBlank();}
+    else{addLine(item.text,item.cls);}
+    setTimeout(flush,60);
+  },item.delay);
+}
+
+function addLine(text,cls){
+  const log=document.getElementById('log');
+  const div=document.createElement('div');
+  div.className='line'+(cls?' '+cls:'');
+  div.innerHTML=text;
+  log.appendChild(div);
+  log.scrollTop=log.scrollHeight;
+}
+function addBlank(){
+  const log=document.getElementById('log');
+  const div=document.createElement('div');
+  div.className='line blank';
+  log.appendChild(div);
+  log.scrollTop=log.scrollHeight;
+}
+
+function updateStats(){
+  const hp=Math.max(0,S.hp);
+  const pct=hp/S.maxHp;
+  const col=pct>0.5?'#00ff9f':pct>0.25?'#ccaa00':'#ff3355';
+  document.getElementById('statsline').innerHTML=
+    `<span style="color:${col}">HP: ${hp}</span> | <span style="color:#ffd700">GOLD: ${S.gold}</span> | LVL: ${S.lvl} | CYCLE: ${S.cycle}`;
+}
+
+function lock(){S.busy=true;['btn-explore','btn-rest','btn-inv'].forEach(id=>document.getElementById(id).disabled=true);}
+function unlock(){S.busy=false;['btn-explore','btn-rest','btn-inv'].forEach(id=>document.getElementById(id).disabled=false);}
+
+function explore(){
+  if(S.busy||S.dead)return;
+  lock();
+  S.cycle++;
+  updateStats();
+  print(pick(SCAN)+'...',  'dim', 0);
+  print('...',             'dim', 350);
+
+  const roll=Math.random();
+  const go=roll<0.5?doCombat:roll<0.8?doLoot:doTrap;
+  setTimeout(go, 750);
+}
+
+function doCombat(){
+  const boss=Math.random()<0.2;
+  const name=(boss?'[BOSS] ':'')+pick(ENEMIES);
+  if(boss){print('!! BOSS SIGNATURE DETECTED !!','boss',0);}
+  print('hostile entity: '+name, boss?'boss':'warn', boss?200:0);
+  print('combat initiated...','dim',400);
+
+  const crit=Math.random()<0.25;
+  let atk=r(8,18)+S.lvl*3;
+  let dmg=r(5,12)+S.lvl*2;
+  if(crit){atk=Math.floor(atk*2.2);print('!! CRITICAL OVERRIDE !!','crit',700);}
+
+  const gold=(r(8,20)+S.lvl*4)*(boss?3:1);
+
+  setTimeout(()=>{
+    print('you dealt '+atk+' damage','',0);
+    print('you took  '+dmg+' damage','red',250);
+    S.hp-=dmg;
+    S.gold+=gold;
+    S.lvl+=1;
+    if(S.lvl%5===0){S.maxHp+=10;S.hp=Math.min(S.hp+5,S.maxHp);}
+    updateStats();
+    print('enemy down.  +'+gold+' gold  |  level '+S.lvl,'gold',500);
+    blank(600);
+    setTimeout(()=>{checkDeath();unlock();},700);
+  },900);
+}
+
+function doLoot(){
+  print(pick(LOOT)+'...','dim',0);
+  const g=r(10,30)+S.lvl*3;
+  S.gold+=g;
+  print('+'+g+' gold extracted','gold',400);
+  if(Math.random()<0.4){
+    const it=pick(ITEMS);
+    S.inv.push(it);
+    print('item found: '+it.n+' ['+it.t+'] '+it.s,'',700);
+  }
+  blank(800);
+  updateStats();
+  setTimeout(unlock,900);
+}
+
+function doTrap(){
+  print(pick(TRAPS)+'...','red',0);
+  const dmg=r(8,20)+S.lvl;
+  S.hp-=dmg;
+  print('integrity loss: -'+dmg+' HP','red',400);
+  blank(500);
+  updateStats();
+  setTimeout(()=>{checkDeath();unlock();},700);
+}
+
+function rest(){
+  if(S.busy||S.dead)return;
+  if(S.hp>=S.maxHp){print('systems at full capacity.','dim');return;}
+  lock();
+  print('initiating recovery protocol...','dim',0);
+  const h=r(15,35);
+  S.hp=Math.min(S.maxHp,S.hp+h);
+  updateStats();
+  print('+'+h+' HP restored','',400);
+  blank(500);
+  setTimeout(unlock,600);
+}
+
+function showInv(){
+  if(S.busy||S.dead)return;
+  blank(0);
+  print('-- INVENTORY MANIFEST --','dim',0);
+  if(!S.inv.length){print('[ empty ]','dim',100);}
+  else{S.inv.forEach((it,i)=>{print((i+1)+'. '+it.n+'  ['+it.t+']  '+it.s,'',80*i);});}
+  blank(S.inv.length*80+100);
+}
+
+function checkDeath(){
+  if(S.hp>0)return;
+  S.hp=0;S.dead=true;
+  updateStats();
+  lock();
+  print('...','red',0);
+  print('signal lost','red',400);
+  print('system failure','red',800);
+  print('neural link severed','red',1200);
+  print('consciousness upload: FAILED','red',1600);
+  blank(1800);
+  setTimeout(()=>{
+    document.getElementById('cmds').style.display='none';
+    const d=document.getElementById('death');
+    const lines=d.querySelectorAll('.dl');
+    lines[0].textContent='cycles survived : '+S.cycle;
+    lines[1].textContent='level reached   : '+S.lvl;
+    lines[2].textContent='gold amassed    : '+S.gold;
+    d.style.display='block';
+  },2200);
+}
+
+function restart(){
+  S.hp=100;S.maxHp=100;S.gold=0;S.lvl=1;S.cycle=0;
+  S.inv=[];S.busy=false;S.dead=false;
+  queue=[];running=false;
+  document.getElementById('log').innerHTML='';
+  document.getElementById('death').style.display='none';
+  document.getElementById('cmds').style.display='flex';
+  updateStats();
+  unlock();
+  boot();
+}
+
+function boot(){
+  const lines=[
+    {t:'CYBER DUNGEON  v3.0  --  NEURAL GRID EDITION',c:''},
+    {t:'booting sector map...','dim',c:'dim'},
+    {t:'combat algorithms loaded',c:'dim'},
+    {t:'dark net channels open',c:'dim'},
+    {t:'',c:'blank'},
+    {t:'system ready.  good luck, runner.',c:''},
+  ];
+  let d=0;
+  lines.forEach(l=>{
+    if(l.t==='')blank(d);
+    else print(l.t,l.c,d);
+    d+=220;
+  });
+  blank(d);
+}
+
+boot();
+</script>
+</body>
+</html>
